@@ -1,4 +1,4 @@
-// Hand-tuned 20px line icons (1.6px stroke), drawn for this app.
+// Hand-tuned 20px line icons (1.5px stroke), drawn for this app.
 const P: Record<string, string> = {
   inbox: '<path d="M3 11.5 5.2 4.6A1.5 1.5 0 0 1 6.6 3.5h6.8a1.5 1.5 0 0 1 1.4 1.1L17 11.5"/><path d="M3 11.5v3A2 2 0 0 0 5 16.5h10a2 2 0 0 0 2-2v-3h-4l-1 2H8l-1-2H3Z"/>',
   star: '<path d="m10 2.8 2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7L10 2.8Z"/>',
@@ -30,5 +30,5 @@ const P: Record<string, string> = {
 };
 
 export function icon(name: keyof typeof P | string, cls = ""): string {
-  return `<svg class="i ${cls}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ""}</svg>`;
+  return `<svg class="i ${cls}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ""}</svg>`;
 }

@@ -25,7 +25,13 @@
           "x": 18,
           "y": 24
         },
-        "backgroundColor": "#0e0f11"
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "followsWindowActiveState"
+        }
       }
     ],
     "security": {
@@ -42,7 +48,8 @@
         "frame-src": "'none'"
       },
       "freezePrototype": true
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
@@ -51,7 +58,7 @@
       "dmg"
     ],
     "category": "Productivity",
-    "shortDescription": "Fast, keyboard-first gbMailOSX",
+    "shortDescription": "A fast, keyboard-first Mac client for your self-hosted mailbox",
     "copyright": "MIT License",
     "icon": [
       "icons/32x32.png",

@@ -2,6 +2,7 @@ import "./styles.css";
 import { App } from "./app";
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "./env";
+import { initResize } from "./resize";
 
 // Links in mail open in the default browser, never inside the app window.
 document.addEventListener("click", (e) => {
@@ -12,4 +13,6 @@ document.addEventListener("click", (e) => {
   else window.open(a.href, "_blank", "noopener,noreferrer");
 });
 
-void new App(document.getElementById("app")!).start();
+const root = document.getElementById("app")!;
+initResize(root);
+void new App(root).start();
