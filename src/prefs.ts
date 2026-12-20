@@ -26,7 +26,7 @@ export function loadPrefs(storage: Pick<Storage, "getItem"> | undefined = global
 function readNotify(n: Partial<NotifySettings> | undefined): NotifySettings {
   const d = NOTIFY_DEFAULTS;
   const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
-  const secs = typeof n?.intervalSecs === "number" && n.intervalSecs >= 2 && n.intervalSecs <= 300 ? Math.round(n.intervalSecs) : d.intervalSecs;
+  const secs = typeof n?.intervalSecs === "number" && n.intervalSecs >= 3 && n.intervalSecs <= 300 ? Math.round(n.intervalSecs) : d.intervalSecs;
   return { enabled: bool(n?.enabled, d.enabled), sound: bool(n?.sound, d.sound), major: bool(n?.major, d.major), scope: n?.scope === "primary" ? "primary" : "inbox", intervalSecs: secs };
 }
 

@@ -59,15 +59,21 @@ pub struct State {
 
 impl State {
     pub fn new() -> Self {
+        // One pooled client for every call: keep-alive + HTTP/2 (ALPN) means each
+        // background sync rides the warm TLS connection with no new handshake.
         let http = Client::builder()
             .redirect(Policy::none())
+            .tcp_nodelay(true)
+            .tcp_keepalive(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(300))
+            .pool_max_idle_per_host(4)
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(60))
             .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("http client");
         // Long-lived stream client: no overall timeout, only a connect timeout.
-        let events = Client::builder().redirect(Policy::none()).connect_timeout(Duration::from_secs(10)).build().expect("events client");
+        let events = Client::builder().redirect(Policy::none()).tcp_nodelay(true).tcp_keepalive(Duration::from_secs(30)).connect_timeout(Duration::from_secs(10)).build().expect("events client");
         Self { http, events, session: Mutex::new(None) }
     }
 

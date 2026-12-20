@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, Runtime, UserAttentionType};
@@ -70,12 +70,13 @@ pub struct Watcher {
     config: Mutex<Config>,
     poke: Notify,
     generation: AtomicU64,
+    in_flight: AtomicBool,
     last_notified: Mutex<Option<(String, Instant)>>,
 }
 
 impl Watcher {
     pub fn new() -> Self {
-        Self { config: Mutex::new(Config::default()), poke: Notify::new(), generation: AtomicU64::new(0), last_notified: Mutex::new(None) }
+        Self { config: Mutex::new(Config::default()), poke: Notify::new(), generation: AtomicU64::new(0), in_flight: AtomicBool::new(false), last_notified: Mutex::new(None) }
     }
 
     pub fn config(&self) -> Config {
@@ -265,6 +266,32 @@ pub fn alert<R: Runtime>(app: &AppHandle<R>, cfg: &Config, title: &str, body: &s
     }
 }
 
+/// Fastest allowed background beat (Settings offers 3s to 30s; 5s by default).
+pub const MIN_INTERVAL_SECS: u64 = 3;
+
+/// What one changed poll produces: new-mail notices, their summary and the unread count.
+pub struct Step {
+    pub notices: Vec<Notice>,
+    pub summary: Option<(String, String)>,
+    pub unread: usize,
+}
+
+/// Pure hot path for a changed response; the first call only seeds the seen set.
+pub fn process(body: &str, seen: &mut Option<HashSet<String>>, scope: Scope) -> Option<Step> {
+    let data = seroval::result_of(body).ok()?;
+    let now = iso_now(now_ms());
+    let notices = match seen.as_mut() {
+        None => {
+            *seen = Some(inbound_ids(&data));
+            Vec::new()
+        }
+        Some(s) => detect(&data, s, scope, &now),
+    };
+    let unread = unread_count(&data, &now);
+    let summary = summarize(&notices);
+    Some(Step { notices, summary, unread })
+}
+
 fn digest(body: &str) -> [u8; 32] {
     Sha256::digest(body.as_bytes()).into()
 }
@@ -289,38 +316,43 @@ async fn poll_loop<R: Runtime>(app: AppHandle<R>, gen: u64) {
         if !live {
             break;
         }
-        match session::call(&app.state::<session::State>(), "bridgeBootstrap", Some(session::NULL_PAYLOAD)).await {
-            Ok(body) => {
+        // Never overlap syncs: a restarted loop waits for the previous request to finish.
+        let w = app.state::<Watcher>();
+        let result = if w.in_flight.swap(true, Ordering::AcqRel) {
+            None
+        } else {
+            let r = session::call(&app.state::<session::State>(), "bridgeBootstrap", Some(session::NULL_PAYLOAD)).await;
+            w.in_flight.store(false, Ordering::Release);
+            Some(r)
+        };
+        match result {
+            Some(Ok(body)) => {
                 failures = 0;
+                // Unchanged mailbox: one hash of the raw bytes, no parse, no IPC, no redraw.
                 let h = digest(&body);
                 if last != Some(h) {
                     last = Some(h);
-                    if let Ok(data) = seroval::result_of(&body) {
-                        let now = iso_now(now_ms());
-                        let notices = match seen.as_mut() {
-                            None => {
-                                seen = Some(inbound_ids(&data));
-                                Vec::new()
-                            }
-                            Some(s) => detect(&data, s, cfg.scope, &now),
-                        };
-                        let unread = unread_count(&data, &now);
-                        set_badge(&app, unread);
-                        let summary = summarize(&notices);
-                        let update = Update { notices: &notices, unread, title: summary.as_ref().map(|s| s.0.clone()), body: &body, major: cfg.major, sound: cfg.sound };
-                        let _ = app.emit(if notices.is_empty() { "mail:updated" } else { "mail:new-messages" }, &update);
-                        if let Some((title, text)) = summary {
-                            alert(&app, &cfg, &title, &text, notices.last().map(|n| n.thread_id.as_str()));
+                    if let Some(step) = process(&body, &mut seen, cfg.scope) {
+                        // Fire everything at once: native banner first, then the UI event and the badge.
+                        if let Some((title, text)) = &step.summary {
+                            alert(&app, &cfg, title, text, step.notices.last().map(|n| n.thread_id.as_str()));
                         }
+                        let update = Update { notices: &step.notices, unread: step.unread, title: step.summary.as_ref().map(|s| s.0.clone()), body: &body, major: cfg.major, sound: cfg.sound };
+                        let _ = app.emit(if step.notices.is_empty() { "mail:updated" } else { "mail:new-messages" }, &update);
+                        set_badge(&app, step.unread);
                     }
                 }
             }
-            Err(_) => failures = failures.saturating_add(1),
+            Some(Err(_)) => failures = failures.saturating_add(1),
+            None => {
+                // Another sync is mid-flight; check back almost immediately instead of a full beat.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
         }
         // Back off on errors (offline, server down) up to a minute; otherwise the configured beat.
-        let base = cfg.interval_secs.clamp(2, 300);
+        let base = cfg.interval_secs.clamp(MIN_INTERVAL_SECS, 300);
         let wait = if failures == 0 { base } else { (base << failures.min(4)).min(60) };
-        let w = app.state::<Watcher>();
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
             _ = w.poke.notified() => {}
@@ -494,5 +526,33 @@ mod tests {
         let mut seen = inbound_ids(&data);
         assert!(!seen.is_empty());
         assert!(detect(&data, &mut seen, Scope::Inbox, NOW).is_empty());
+    }
+
+    #[test]
+    fn hot_path_is_fast() {
+        let body = include_str!("../fixtures/bootstrap-sample.json");
+        // Unchanged poll: hashing the raw bytes is the only work done.
+        let n = 2_000;
+        let t = Instant::now();
+        let mut h = digest(body);
+        for _ in 0..n {
+            h = digest(std::hint::black_box(body));
+        }
+        let unchanged = t.elapsed() / n;
+        assert_eq!(h, digest(body));
+        // Changed poll: decode, diff, summarize and count unread.
+        let mut seen = None;
+        assert!(process(body, &mut seen, Scope::Inbox).unwrap().notices.is_empty());
+        let t = Instant::now();
+        for _ in 0..200 {
+            let mut fresh = Some(HashSet::new());
+            let step = process(std::hint::black_box(body), &mut fresh, Scope::Inbox).unwrap();
+            assert!(!step.notices.is_empty());
+        }
+        let changed = t.elapsed() / 200;
+        println!("hot path ({} B body): unchanged poll {:?}, new-mail detection {:?}", body.len(), unchanged, changed);
+        // Generous bounds so slow CI machines and debug builds still pass.
+        assert!(unchanged < Duration::from_millis(2), "unchanged poll took {unchanged:?}");
+        assert!(changed < Duration::from_millis(20), "detection took {changed:?}");
     }
 }

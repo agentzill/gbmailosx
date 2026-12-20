@@ -36,6 +36,7 @@ export class App {
   gPrefix = 0;
   toastTimer = 0;
   bannerTimer = 0;
+  seroval: Promise<typeof import("seroval")> | null = null;
   seen: Set<string> | null = null;
   badge = -1;
 
@@ -100,6 +101,7 @@ export class App {
   // ───────────────────────── new mail + notifications
   async configureWatcher(): Promise<void> {
     if (!inTauri()) return;
+    this.seroval ??= import("seroval"); // warm the decoder before the first push arrives
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("watcher_configure", { config: this.prefs.notify }).catch(() => undefined);
   }
@@ -107,9 +109,11 @@ export class App {
   /** The Rust watcher saw the mailbox change; adopt it unless local edits are in flight. */
   async onServerUpdate(u: ServerUpdate): Promise<void> {
     if (this.client?.kind !== "remote") return;
+    // Banner first (same tick as the native alert), then the list catches up.
+    if (u.notices.length) this.showBanner(u.notices);
     if (!this.pending) {
       try {
-        const { fromCrossJSON } = await import("seroval");
+        const { fromCrossJSON } = await (this.seroval ??= import("seroval"));
         const env = fromCrossJSON(JSON.parse(u.body), { refs: new Map() }) as { result?: MailData };
         if (env?.result && Array.isArray(env.result.threads) && !this.pending) {
           this.data = this.confirmed = env.result;
@@ -120,7 +124,6 @@ export class App {
         /* keep the current view; the next update retries */
       }
     }
-    if (u.notices.length) this.showBanner(u.notices);
   }
 
   /** Demo Mode: deliver a fictional email through the same pipeline real mail uses. */
@@ -672,14 +675,14 @@ export class App {
 
   renderShell(): void {
     this.root.innerHTML =
-      '<div class="app density-' + this.prefs.density + '"><aside class="sidebar"><div class="titlebar" data-tauri-drag-region></div>' +
+      '<div class="app density-' + this.prefs.density + '"><aside class="sidebar"><div class="resize" data-resize="sidebar" title="Drag to resize · double-click to reset"></div><div class="titlebar" data-tauri-drag-region></div>' +
       '<button class="btn primary compose-btn" id="compose">' + icon("compose") + "<span>Compose</span><kbd>C</kbd></button>" +
       '<nav id="folders" class="folders" aria-label="Mailboxes"></nav>' +
       '<div class="sidebar-foot"><div class="account" id="account"></div><div class="foot-actions">' +
       '<button class="ghost icon-btn" id="theme-toggle" aria-label="Toggle theme"></button>' +
       '<button class="ghost icon-btn" id="palette-btn" title="Command palette (' + MOD + 'K)" aria-label="Command palette">' + icon("command") + "</button>" +
       '<button class="ghost icon-btn" id="settings-btn" title="Settings (' + MOD + ',)" aria-label="Settings">' + icon("gear") + "</button></div></div></aside>" +
-      '<section class="list-pane"><header class="list-head" data-tauri-drag-region><h2 id="folder-title" data-tauri-drag-region></h2>' +
+      '<section class="list-pane"><div class="resize" data-resize="list" title="Drag to resize · double-click to reset"></div><header class="list-head" data-tauri-drag-region><h2 id="folder-title" data-tauri-drag-region></h2>' +
       '<span class="head-actions">' + (this.client?.kind === "demo" ? '<button class="ghost icon-btn" id="simulate" title="Simulate incoming email" aria-label="Simulate incoming email">' + icon("bell") + "</button>" : "") +
       '<button class="ghost icon-btn" id="sync" title="Check for new mail" aria-label="Check for new mail">' + icon("refresh") + "</button></span></header>" +
       '<div class="search-wrap">' + icon("search") + '<input id="search" type="search" placeholder="Search" spellcheck="false" autocomplete="off" /><kbd>/</kbd></div>' +
@@ -954,7 +957,7 @@ export class App {
       sw("sound", "Sound", "Play the alert sound") +
       sw("major", "Major alert", "Bounce the Dock icon until you look") +
       '<div class="segs">' + seg("scope", "primary", "Primary only", n.scope === "primary") + seg("scope", "inbox", "All Inbox", n.scope === "inbox") + "</div>" +
-      (this.client?.kind === "remote" ? '<div class="segs">' + [2, 5, 15, 30].map((x) => seg("interval", String(x), x + "s", n.intervalSecs === x)).join("") + "</div>" +
+      (this.client?.kind === "remote" ? '<div class="segs">' + [3, 5, 10, 30].map((x) => seg("interval", String(x), x + "s", n.intervalSecs === x)).join("") + "</div>" +
         '<p class="hint">Checked directly against your server every ' + n.intervalSecs + "s (instantly when it pushes). No bot or agent is involved.</p>" : "") +
       '<div class="notify-actions"><button class="btn" data-n="test">' + icon("bell") + "Send Test Notification</button>" +
       (this.client?.kind === "demo" ? '<button class="btn" data-n="simulate">' + icon("mail") + "Simulate Incoming Email</button>" : "") + "</div></div>";
