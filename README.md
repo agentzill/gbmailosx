@@ -133,7 +133,7 @@ Settings → **Notifications**:
 | Sound | On | Plays the system alert sound. |
 | Major alert | On | Bounces the Dock icon until you switch to the app. |
 | Primary only / All Inbox | All Inbox | Limit alerts to the Primary category. |
-| Check every 2s / 5s / 15s / 30s | 5s | How often to look for mail when the server can't push. |
+| Check every 3s / 5s / 10s / 30s | 5s | How often to look for mail when the server can't push. |
 | Send Test Notification | — | Fires a sample alert so you can check macOS permissions. |
 
 The Dock badge always shows your unread Inbox count. Clicking a notification brings gbMailOSX forward and opens that conversation. Closing the window keeps gbMailOSX running in the Dock so alerts keep coming; quit with ⌘Q.
@@ -150,7 +150,11 @@ Alerts never fire for mail you sent, muted conversations, snoozed, spam or trash
 ```
 
 - **Direct, read-only.** The watcher in `src-tauri/src/watcher.rs` reads the mailbox your server already stored. It never asks your mail bot or any agent to do anything, so checking mail has **no per-check cost**: no agent runs, no scheduled jobs, no API tokens.
-- **Cheap polling.** Responses are hashed and skipped when nothing changed; errors back off to a minute; focusing the window checks immediately.
+- **No bottlenecks on the hot path.**
+  - One pooled HTTP client (keep-alive, HTTP/2 via ALPN, `TCP_NODELAY`), so every check reuses the warm TLS connection with no new handshake.
+  - Unchanged mailbox: Rust hashes the raw response and stops there. Nothing is parsed, nothing crosses into the web view, nothing redraws.
+  - New mail: the native notification, the in-app banner, the inbox row and the Dock badge all go out in the same pass, with no debounce.
+  - Checks never overlap, run every 5s by default (3s–30s in Settings), run immediately when the window gains focus, and back off to a minute when offline.
 - **Push when available.** If your server streams `text/event-stream` at `/api/events`, any event triggers an immediate fetch, with automatic reconnects. Servers without it simply get polled.
 - **Waking the bot is explicit.** The one call that asks your bot to fetch from the provider is a separate command — **Ask bot to fetch mail now** in ⌘K — and is never run in the background.
 
