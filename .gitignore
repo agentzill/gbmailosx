@@ -1,0 +1,27 @@
+# Dependencies & builds
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/
+*.dmg
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+
+# Local tooling
+/.*/
+!/.github/
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
