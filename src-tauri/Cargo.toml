@@ -1,0 +1,36 @@
+[package]
+name = "gbmailosx"
+version = "0.1.0"
+description = "A lightweight native macOS client for gbMailOSX"
+license = "MIT"
+edition = "2021"
+rust-version = "1.82"
+
+[lib]
+name = "gbmailosx_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
+url = "2"
+sha2 = "0.10"
+keyring = { version = "3", features = ["apple-native"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
