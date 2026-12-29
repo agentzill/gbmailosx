@@ -9,6 +9,7 @@ import { APP_NAME } from "./brand";
 import { normalizeServer } from "./setup";
 import { fuzzy, snoozePresets } from "./palette-utils";
 import { detectNew, seedSeen, summarize, unreadBadge, type Notice, type NotifySettings } from "./notify";
+import { fitHtmlFrame, HTML_FRAME_SANDBOX, htmlIsVisible, mailHasRemoteImages, mailSrcDoc, watchHtmlFrameImages } from "./html-mail";
 import type { DemoClient as Demo } from "./client/demo";
 
 type Overlay = null | "palette" | "compose" | "settings" | "help" | "snooze" | "label";
@@ -39,6 +40,7 @@ export class App {
   seroval: Promise<typeof import("seroval")> | null = null;
   seen: Set<string> | null = null;
   badge = -1;
+  imageOverrides = new Map<string, boolean>();
 
   constructor(readonly root: HTMLElement) {}
 
@@ -835,16 +837,50 @@ export class App {
       '<span class="grow" data-tauri-drag-region></span>' + tb("reply", "reply", "Reply", "R") + tb("forward", "forward", "Forward", "F") + "</div>" +
       '<article class="reader-scroll"><h1 class="reader-subject">' + esc(t.subject || "(no subject)") +
       t.labels.map((id) => labels.get(id)).filter(Boolean).map((l) => '<i class="chip sw-' + l!.swatch + '">' + esc(l!.name) + "</i>").join("") + "</h1>" +
-      t.messages.map((m) =>
-        '<section class="msg"><header><span class="avatar h' + Math.floor(hue(m.from.email) / 30) + '">' + esc(initials(m.from)) + "</span>" +
-        '<span class="msg-meta"><b>' + esc(m.from.name || m.from.email) + "</b> <small>&lt;" + esc(m.from.email) + "&gt;</small><br><small>to " + esc(m.to.map((a) => a.name || a.email).join(", ")) + (m.cc.length ? ", cc " + esc(m.cc.map((a) => a.name || a.email).join(", ")) : "") + "</small></span>" +
-        "<time>" + esc(new Date(m.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) + "</time></header>" +
-        '<div class="body">' + linkify(esc(m.body || htmlToText(m.html))) + "</div>" +
-        (m.attachments.length ? '<div class="atts">' + m.attachments.map((a) => '<span class="att">' + icon("paperclip") + esc(a.filename) + "<small>" + prettyBytes(a.bytes) + "</small></span>").join("") + "</div>" : "") +
-        (m.delivery === "waiting" ? '<p class="delivery">Waiting for your approval in the bot</p>' : m.delivery === "failed" ? '<p class="delivery failed">Not sent</p>' : "") +
-        "</section>").join("") +
+      t.messages.map((m) => {
+        const useHtml = typeof m.html === "string" && htmlIsVisible(m.html);
+        const showImages = this.imageOverrides.get(m.id) ?? this.prefs.showRemoteImages;
+        const hasRemote = useHtml && mailHasRemoteImages(m.html!);
+        const bodyHtml = useHtml
+          ? '<div class="mail-html-wrap">' +
+            (!showImages && hasRemote
+              ? '<div class="mail-html-bar"><span>Remote images are hidden</span><button type="button" class="btn sm" data-img-toggle="' + esc(m.id) + '">Show images</button></div>'
+              : "") +
+            '<iframe class="mail-html-frame" title="HTML message" sandbox="' + HTML_FRAME_SANDBOX + '" data-msg-id="' + esc(m.id) + '"></iframe></div>'
+          : '<div class="body">' + linkify(esc(m.body || htmlToText(m.html))) + "</div>";
+        return (
+          '<section class="msg"><header><span class="avatar h' + Math.floor(hue(m.from.email) / 30) + '">' + esc(initials(m.from)) + "</span>" +
+          '<span class="msg-meta"><b>' + esc(m.from.name || m.from.email) + "</b> <small>&lt;" + esc(m.from.email) + "&gt;</small><br><small>to " + esc(m.to.map((a) => a.name || a.email).join(", ")) + (m.cc.length ? ", cc " + esc(m.cc.map((a) => a.name || a.email).join(", ")) : "") + "</small></span>" +
+          "<time>" + esc(new Date(m.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) + "</time></header>" +
+          bodyHtml +
+          (m.attachments.length ? '<div class="atts">' + m.attachments.map((a) => '<span class="att">' + icon("paperclip") + esc(a.filename) + "<small>" + prettyBytes(a.bytes) + "</small></span>").join("") + "</div>" : "") +
+          (m.delivery === "waiting" ? '<p class="delivery">Waiting for your approval in the bot</p>' : m.delivery === "failed" ? '<p class="delivery failed">Not sent</p>' : "") +
+          "</section>"
+        );
+      }).join("") +
       (t.draft && !t.messages.length ? '<section class="msg"><div class="body">' + esc(t.draft.body) + "</div></section>" : "") +
       '<div class="reply-bar"><button class="btn" data-cmd="reply">' + icon("reply") + 'Reply</button><button class="btn" data-cmd="replyAll">' + icon("reply") + 'Reply all</button><button class="btn" data-cmd="forward">' + icon("forward") + "Forward</button></div></article>";
+
+    const byId = new Map(t.messages.map((m) => [m.id, m]));
+    el.querySelectorAll<HTMLIFrameElement>("iframe.mail-html-frame").forEach((frame) => {
+      const m = byId.get(frame.dataset.msgId ?? "");
+      if (!m?.html) return;
+      const showImages = this.imageOverrides.get(m.id) ?? this.prefs.showRemoteImages;
+      frame.addEventListener("load", () => {
+        fitHtmlFrame(frame);
+        watchHtmlFrameImages(frame);
+      });
+      frame.srcdoc = mailSrcDoc(m.html, { showRemoteImages: showImages });
+    });
+    el.querySelectorAll<HTMLButtonElement>("[data-img-toggle]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.imgToggle;
+        if (!id) return;
+        const current = this.imageOverrides.get(id) ?? this.prefs.showRemoteImages;
+        this.imageOverrides.set(id, !current);
+        this.renderReader();
+      };
+    });
   }
 
   renderOverlay(): void {
@@ -894,6 +930,7 @@ export class App {
         '<div class="sheet settings" role="dialog" aria-label="Settings"><header><b>Settings</b><button class="ghost icon-btn" id="s-close" aria-label="Close">' + icon("x") + "</button></header>" +
         '<h4>Appearance</h4><div class="segs" id="s-theme">' + seg("dark", "Dark", "moon") + seg("light", "Light", "sun") + seg("system", "System", "gear") + "</div>" +
         '<h4>Density</h4><div class="segs" id="s-density">' + dens("comfortable", "Comfortable") + dens("compact", "Compact") + "</div>" +
+        '<h4>Privacy</h4><div class="privacy-box"><button class="toggle-row" id="s-images" role="switch" aria-checked="' + this.prefs.showRemoteImages + '"><span><b>Load remote images</b><small>Show external images in HTML emails by default</small></span><i class="switch' + (this.prefs.showRemoteImages ? " on" : "") + '"></i></button></div>' +
         this.renderNotifySettings() +
         '<h4>Account</h4><div class="acct-row"><span>' + (this.client ? (this.client.kind === "demo" ? "Demo Mode — sample mail only" : "Connected to " + esc(hostOf(this.client.account))) : "Not connected") + "</span>" +
         (this.client ? '<button class="btn" id="s-signout">' + icon("logout") + (this.client.kind === "demo" ? "Exit Demo" : "Sign out") + "</button>" : "") + "</div>" +
@@ -909,6 +946,14 @@ export class App {
         a?.classList.toggle("density-compact", this.prefs.density === "compact");
         a?.classList.toggle("density-comfortable", this.prefs.density !== "compact");
         this.renderRows();
+        this.renderOverlay();
+      };
+      const imgSwitch = document.getElementById("s-images");
+      if (imgSwitch) imgSwitch.onclick = () => {
+        this.prefs.showRemoteImages = !this.prefs.showRemoteImages;
+        this.imageOverrides.clear();
+        savePrefs(this.prefs);
+        this.renderReader();
         this.renderOverlay();
       };
       const ns = document.getElementById("s-notify");

@@ -7,19 +7,33 @@ const mem = () => {
 };
 
 describe("prefs", () => {
-  it("defaults to dark mode on first launch", () => {
-    expect(loadPrefs(mem()).theme).toBe("dark");
+  it("defaults to dark mode and showing remote images on first launch", () => {
+    const prefs = loadPrefs(mem());
+    expect(prefs.theme).toBe("dark");
+    expect(prefs.showRemoteImages).toBe(true);
   });
 
-  it("round-trips the theme switch", () => {
+  it("defaults showRemoteImages to true for existing saved prefs without that field", () => {
     const s = mem();
-    savePrefs({ ...loadPrefs(s), theme: "light" }, s);
+    s.setItem("prefs:v1", JSON.stringify({ theme: "light", density: "compact" }));
+    const prefs = loadPrefs(s);
+    expect(prefs.theme).toBe("light");
+    expect(prefs.showRemoteImages).toBe(true);
+  });
+
+  it("round-trips the theme and remote-image switches", () => {
+    const s = mem();
+    savePrefs({ ...loadPrefs(s), theme: "light", showRemoteImages: false }, s);
     expect(loadPrefs(s).theme).toBe("light");
+    expect(loadPrefs(s).showRemoteImages).toBe(false);
+    savePrefs({ ...loadPrefs(s), showRemoteImages: true }, s);
+    expect(loadPrefs(s).showRemoteImages).toBe(true);
   });
 
   it("ignores corrupt storage", () => {
     expect(loadPrefs({ getItem: () => "{nope" }).theme).toBe("dark");
-    expect(loadPrefs({ getItem: () => JSON.stringify({ theme: "neon" }) }).theme).toBe("dark");
+    expect(loadPrefs({ getItem: () => "{nope" }).showRemoteImages).toBe(true);
+    expect(loadPrefs({ getItem: () => JSON.stringify({ theme: "neon", showRemoteImages: "yes" }) }).showRemoteImages).toBe(true);
   });
 
   it("resolves system theme", () => {

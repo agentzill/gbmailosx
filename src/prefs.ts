@@ -1,10 +1,24 @@
 import { NOTIFY_DEFAULTS, type NotifySettings } from "./notify";
 
 export type Theme = "dark" | "light" | "system";
-export type Prefs = { theme: Theme; mode: "demo" | "remote" | null; server: string | null; density: "comfortable" | "compact"; notify: NotifySettings };
+export type Prefs = {
+  theme: Theme;
+  mode: "demo" | "remote" | null;
+  server: string | null;
+  density: "comfortable" | "compact";
+  showRemoteImages: boolean;
+  notify: NotifySettings;
+};
 
 const KEY = "prefs:v1";
-export const DEFAULTS: Prefs = { theme: "dark", mode: null, server: null, density: "comfortable", notify: { ...NOTIFY_DEFAULTS } };
+export const DEFAULTS: Prefs = {
+  theme: "dark",
+  mode: null,
+  server: null,
+  density: "comfortable",
+  showRemoteImages: true,
+  notify: { ...NOTIFY_DEFAULTS },
+};
 
 export function loadPrefs(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): Prefs {
   try {
@@ -16,6 +30,7 @@ export function loadPrefs(storage: Pick<Storage, "getItem"> | undefined = global
       mode: p.mode === "demo" || p.mode === "remote" ? p.mode : null,
       server: typeof p.server === "string" ? p.server : null,
       density: p.density === "compact" ? "compact" : "comfortable",
+      showRemoteImages: typeof p.showRemoteImages === "boolean" ? p.showRemoteImages : true,
       notify: readNotify(p.notify),
     };
   } catch {

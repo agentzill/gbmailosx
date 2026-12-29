@@ -38,14 +38,14 @@
       "csp": {
         "default-src": "'self'",
         "script-src": "'self'",
-        "style-src": "'self'",
-        "img-src": "'self' data:",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: https: http:",
         "font-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost",
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'",
-        "frame-src": "'none'"
+        "frame-src": "'self'"
       },
       "freezePrototype": true
     },
