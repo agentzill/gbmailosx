@@ -1,12 +1,16 @@
 import { NOTIFY_DEFAULTS, type NotifySettings } from "./notify";
 
 export type Theme = "dark" | "light" | "system";
+/** Glass strength for the sidebar, toolbars and overlays: full glass, a more opaque tint, or solid. */
+export type Glass = "full" | "tinted" | "off";
+export const GLASS_LEVELS: Glass[] = ["full", "tinted", "off"];
 export type Prefs = {
   theme: Theme;
   mode: "demo" | "remote" | null;
   server: string | null;
   density: "comfortable" | "compact";
   showRemoteImages: boolean;
+  glass: Glass;
   notify: NotifySettings;
 };
 
@@ -17,6 +21,7 @@ export const DEFAULTS: Prefs = {
   server: null,
   density: "comfortable",
   showRemoteImages: true,
+  glass: "full",
   notify: { ...NOTIFY_DEFAULTS },
 };
 
@@ -31,11 +36,23 @@ export function loadPrefs(storage: Pick<Storage, "getItem"> | undefined = global
       server: typeof p.server === "string" ? p.server : null,
       density: p.density === "compact" ? "compact" : "comfortable",
       showRemoteImages: typeof p.showRemoteImages === "boolean" ? p.showRemoteImages : true,
+      glass: readGlass(p.glass),
       notify: readNotify(p.notify),
     };
   } catch {
     return { ...DEFAULTS, notify: { ...NOTIFY_DEFAULTS } };
   }
+}
+
+export function readGlass(v: unknown): Glass {
+  return v === "tinted" || v === "off" ? v : "full";
+}
+
+/** Apply the glass preference as a class on <html> so CSS can pick the matching material. */
+export function applyGlass(g: Glass, root: HTMLElement = document.documentElement): void {
+  const glass = readGlass(g);
+  for (const level of GLASS_LEVELS) root.classList.toggle("glass-" + level, level === glass);
+  root.dataset.glass = glass;
 }
 
 function readNotify(n: Partial<NotifySettings> | undefined): NotifySettings {
