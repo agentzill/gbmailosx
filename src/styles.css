@@ -505,3 +505,231 @@ html.framed body { zoom: 1; }
 .mail-html-bar .btn.sm { padding: 4px 10px; font-size: 12px; min-height: 26px; }
 .mail-html-frame { display: block; width: 100%; min-height: 120px; border: 0; border-radius: 9px; background: #ffffff; overflow: hidden; }
 .privacy-box { display: flex; flex-direction: column; margin: 0 18px; }
+
+/* ── Obsidian Ember Glass ───────────────────────────────────────────────
+   Glass lives on the functional layer only (sidebar, toolbar capsules,
+   command bar, sheets, toasts). The message list and reader stay near-opaque. */
+
+html.dark {
+  --bg: #0b0b0d;
+  --sidebar: #141418;
+  --sidebar-solid: #141418;
+  --sidebar-glass: rgba(20, 20, 24, 0.85);
+  --pane: #0f0f12;
+  --reader: #121215;
+  --raised: #1a1a1e;
+  --glass: rgba(30, 30, 36, 0.8);
+  --glass-toolbar: rgba(26, 26, 31, 0.86);
+  --glass-toolbar-scrolled: rgba(26, 26, 31, 0.92);
+  --hover: rgba(255, 255, 255, 0.045);
+  --active: rgba(255, 255, 255, 0.07);
+  --line: rgba(255, 255, 255, 0.065);
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --hi: rgba(255, 255, 255, 0.08);
+  --text: #f2f1ef;
+  --text-2: #b4b2b8;
+  --text-3: #a8a6ae;
+  --ember-300: #ffa45c;
+  --ember-400: #ff9440;
+  --ember-500: #ff7a1a;
+  --ember-600: #e8640a;
+  --accent: #ff7a1a;
+  --accent-2: #ffa45c;
+  --accent-hover: #ff9440;
+  --accent-bg: rgba(255, 122, 26, 0.16);
+  --accent-fg: #1a0e05;
+  --accent-glow: rgba(255, 122, 26, 0.28);
+  --sel: rgba(255, 122, 26, 0.14);
+  --sel-rim: rgba(255, 122, 26, 0.24);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-rim: rgba(0, 0, 0, 0.6);
+  --capsule-hi: rgba(255, 255, 255, 0.12);
+  --capsule-lo: rgba(0, 0, 0, 0.45);
+  --capsule-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.6);
+  --wall: radial-gradient(1100px 700px at 12% 0%, #3a2418 0%, transparent 60%), radial-gradient(900px 700px at 95% 100%, #5a2a14 0%, transparent 60%), #0b0a0c;
+}
+
+html.light {
+  --bg: #fbfaf9;
+  --sidebar: #f4f2f0;
+  --sidebar-solid: #f4f2f0;
+  --sidebar-glass: rgba(244, 242, 240, 0.78);
+  --pane: #faf9f8;
+  --reader: #ffffff;
+  --raised: #ffffff;
+  --glass: rgba(255, 255, 255, 0.8);
+  --glass-toolbar: rgba(255, 255, 255, 0.72);
+  --glass-toolbar-scrolled: rgba(255, 255, 255, 0.86);
+  --text: #1b1b1f;
+  --text-2: #55555e;
+  --text-3: #66646c;
+  --ember-300: #ffa45c;
+  --ember-400: #ff9440;
+  --ember-500: #ff7a1a;
+  --ember-600: #e8640a;
+  --accent: #c2510a;
+  --accent-2: #a8460a;
+  --accent-hover: #ff9440;
+  --accent-bg: rgba(255, 122, 26, 0.16);
+  --accent-fg: #1a0e05;
+  --accent-glow: rgba(255, 122, 26, 0.26);
+  --sel: rgba(255, 122, 26, 0.13);
+  --sel-rim: rgba(194, 81, 10, 0.26);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-rim: rgba(60, 40, 30, 0.14);
+  --capsule-hi: rgba(255, 255, 255, 0.95);
+  --capsule-lo: rgba(60, 40, 30, 0.08);
+  --capsule-shadow: 0 6px 18px -8px rgba(60, 40, 30, 0.28);
+  --wall: radial-gradient(1100px 700px at 10% 0%, #ffd9bf 0%, transparent 60%), radial-gradient(900px 700px at 100% 100%, #ffd0c2 0%, transparent 60%), #f3ece6;
+}
+
+:focus-visible { box-shadow: 0 0 0 2px var(--reader), 0 0 0 4px var(--ember-400); }
+
+/* Primary / Compose: bright ember fill with dark ink (white on #FF7A1A is only 2.6:1). */
+.btn.primary { background: linear-gradient(180deg, var(--ember-400), var(--ember-500)); border-color: color-mix(in srgb, var(--ember-600) 60%, transparent); color: var(--accent-fg); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px -6px var(--accent-glow); }
+.btn.primary:hover { background: linear-gradient(180deg, #ffa45c, var(--ember-400)); }
+.btn.primary:active { background: linear-gradient(180deg, var(--ember-500), var(--ember-600)); }
+.btn.primary .i { color: var(--accent-fg); }
+.btn.primary kbd { color: rgba(26, 14, 5, 0.78); background: rgba(26, 14, 5, 0.1); border-color: rgba(26, 14, 5, 0.12); box-shadow: none; }
+.compose-btn { border-radius: 10px; font-weight: 600; }
+
+/* Sidebar: edge-to-edge dark glass over the native vibrancy. */
+.sidebar {
+  background: var(--sidebar-solid);
+  border-right: 0.5px solid var(--glass-rim);
+  box-shadow: 0.5px 0 0 var(--glass-edge), 0 1px 0 var(--hi) inset;
+}
+html.tauri .sidebar, html.framed .sidebar {
+  background: var(--sidebar-glass);
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+}
+html.framed #app { background: transparent; }
+html.framed .list-pane { background: var(--pane); }
+.folders h3 { color: var(--text-3); }
+.folder { color: var(--text-2); }
+.folder .i { color: var(--text-2); }
+.folder em { color: var(--text-3); }
+.folder.active {
+  background: var(--active);
+  color: var(--text);
+  box-shadow: 0 1px 0 var(--hi) inset, 0 0 0 0.5px var(--line-strong);
+}
+.folder.active .i { color: var(--ember-500); }
+html.light .folder.active .i { color: var(--accent); }
+.folder.active em { background: var(--accent-bg); color: var(--ember-300); }
+html.light .folder.active em { color: var(--accent); }
+.sidebar-foot { border-top: 0.5px solid var(--line-strong); }
+.status.demo { background: var(--ember-500); }
+
+/* Toolbar capsules: floating glass pills in the list header and reader bar. */
+.tool-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass-toolbar);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 1px 0 var(--capsule-hi) inset, 0 -1px 0 var(--capsule-lo) inset, 0 0 0 0.5px var(--line-strong), var(--capsule-shadow);
+}
+.tool-capsule .icon-btn { border-radius: 999px; }
+.tool-capsule .bar-sep { margin: 0 4px; height: 16px; }
+.list-head .head-actions { gap: 1px; }
+.reader-bar { border-bottom-color: var(--line); }
+
+/* List: near-opaque, ember selection pill with a leading bar. */
+.list-pane { background: var(--pane); }
+.row.selected::before {
+  background: var(--sel);
+  box-shadow: 0 0 0 0.5px var(--sel-rim) inset, inset 3px 0 0 var(--ember-500);
+}
+.row.unread time { color: var(--ember-300); }
+html.light .row.unread time { color: var(--accent); }
+.row.unread .row-top::before { background: var(--ember-500); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ember-500) 22%, transparent), 0 0 8px color-mix(in srgb, var(--ember-500) 55%, transparent); }
+.search-wrap { border-radius: 9px; }
+
+/* Date section headers (Today / Yesterday / Earlier) and the sticky copy. */
+.list-group {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 30px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 18px 6px 22px;
+  pointer-events: none;
+}
+.list-group span, .group-sticky {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.group-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 30px;
+  margin-bottom: -30px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 18px 6px 22px;
+  background: color-mix(in srgb, var(--pane) 92%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 0.5px solid var(--line);
+}
+.group-sticky[hidden] { display: none; }
+
+/* Reader card: faint ember rim along the top edge. */
+.msg { box-shadow: var(--card-shadow), 0 1px 0 rgba(255, 122, 26, 0.1) inset; }
+
+/* Command palette as a floating glass bar near the top of the window. */
+.scrim:has(.palette) { padding-top: 9vh; }
+.palette {
+  border-radius: 18px;
+  background: var(--glass);
+  box-shadow: 0 1px 0 var(--capsule-hi) inset, 0 0 0 0.5px var(--line-strong), 0 30px 80px -12px rgba(0, 0, 0, 0.6), 0 12px 28px rgba(0, 0, 0, 0.3);
+}
+.palette .p-head { height: 56px; padding: 0 18px; }
+.palette .p-head .i { color: var(--text-2); }
+.p-item.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--ember-500); }
+.p-item.on span, .p-item.on small { color: var(--text) !important; }
+.p-item.on kbd { color: var(--text-2); background: var(--hover); border-color: var(--line-strong); }
+
+/* Sheets and overlays keep the glass material with a specular top edge. */
+.sheet, .banner, .toast, .wizard { box-shadow: 0 1px 0 var(--capsule-hi) inset, var(--shadow); }
+.steps li.now b { color: var(--accent-fg); }
+.switch.on { background: var(--ember-500); }
+.glass-hint { margin: 8px 20px 0; }
+
+/* ── Glass strength ── */
+/* Tinted: raise the opacity of every glass surface (like macOS "Tinted"). */
+html.glass-tinted.dark { --sidebar-glass: rgba(20, 20, 24, 0.94); --glass-toolbar: rgba(26, 26, 31, 0.95); --glass: rgba(30, 30, 36, 0.94); }
+html.glass-tinted.light { --sidebar-glass: rgba(244, 242, 240, 0.92); --glass-toolbar: rgba(255, 255, 255, 0.9); --glass: rgba(255, 255, 255, 0.94); }
+
+/* Off, or the OS asking for reduced transparency: solid surfaces, no blur, stronger edges. */
+html.glass-off .sidebar, html.glass-off.tauri .sidebar, html.glass-off.framed .sidebar { background: var(--sidebar-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.glass-off .tool-capsule, html.glass-off .palette, html.glass-off .sheet, html.glass-off .banner, html.glass-off .toast, html.glass-off .wizard { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.glass-off .tool-capsule { box-shadow: 0 0 0 0.5px var(--line-strong); }
+html.glass-off .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, html.tauri .sidebar, html.framed .sidebar { background: var(--sidebar-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tool-capsule, .palette, .sheet, .banner, .toast, .wizard { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tool-capsule { box-shadow: 0 0 0 0.5px var(--line-strong); }
+  .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+@media (prefers-contrast: more) {
+  html.dark, html.light { --line: var(--line-strong); }
+  html.dark { --line-strong: rgba(255, 255, 255, 0.28); --text-3: #c9c7cf; --glass-edge: rgba(255, 255, 255, 0.3); }
+  html.light { --line-strong: rgba(15, 20, 40, 0.32); --text-3: #45434b; --text-2: #3a3a42; }
+  .sidebar, html.tauri .sidebar, html.framed .sidebar { background: var(--sidebar-solid); }
+  .tool-capsule, .palette, .sheet, .banner, .toast, .wizard { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow); }
+  .row.selected::before { box-shadow: 0 0 0 1px var(--ember-500) inset, inset 3px 0 0 var(--ember-500); }
+}

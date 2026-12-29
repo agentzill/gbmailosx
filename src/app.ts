@@ -2,7 +2,8 @@ import type { MailClient, Mutation } from "./client/types";
 import { DemoClient } from "./client/demo";
 import { inTauri } from "./env";
 import { counts, esc, formatTime, hue, initials, isEmail, last, list, parseAddresses, snippet, SYSTEM_FOLDERS } from "./mail";
-import { applyTheme, loadPrefs, resolveTheme, savePrefs, type Prefs, type Theme } from "./prefs";
+import { applyGlass, applyTheme, loadPrefs, resolveTheme, savePrefs, type Glass, type Prefs, type Theme } from "./prefs";
+import { buildListLayout, GROUP_HEADER_HEIGHT, stickySection, visibleRange, type ListLayout } from "./list-groups";
 import type { ActKind, Draft, DraftMode, FolderId, MailData, SendRequest, Thread } from "./types";
 import { icon } from "./ui/icons";
 import { APP_NAME } from "./brand";
@@ -685,10 +686,10 @@ export class App {
       '<button class="ghost icon-btn" id="palette-btn" title="Command palette (' + MOD + 'K)" aria-label="Command palette">' + icon("command") + "</button>" +
       '<button class="ghost icon-btn" id="settings-btn" title="Settings (' + MOD + ',)" aria-label="Settings">' + icon("gear") + "</button></div></div></aside>" +
       '<section class="list-pane"><div class="resize" data-resize="list" title="Drag to resize · double-click to reset"></div><header class="list-head" data-tauri-drag-region><h2 id="folder-title" data-tauri-drag-region></h2>' +
-      '<span class="head-actions">' + (this.client?.kind === "demo" ? '<button class="ghost icon-btn" id="simulate" title="Simulate incoming email" aria-label="Simulate incoming email">' + icon("bell") + "</button>" : "") +
+      '<span class="head-actions tool-capsule">' + (this.client?.kind === "demo" ? '<button class="ghost icon-btn" id="simulate" title="Simulate incoming email" aria-label="Simulate incoming email">' + icon("bell") + "</button>" : "") +
       '<button class="ghost icon-btn" id="sync" title="Check for new mail" aria-label="Check for new mail">' + icon("refresh") + "</button></span></header>" +
       '<div class="search-wrap">' + icon("search") + '<input id="search" type="search" placeholder="Search" spellcheck="false" autocomplete="off" /><kbd>/</kbd></div>' +
-      '<div class="viewport" id="viewport" tabindex="-1" role="listbox" aria-label="Messages"><div class="spacer" id="spacer"></div></div></section>' +
+      '<div class="viewport" id="viewport" tabindex="-1" role="listbox" aria-label="Messages"><div class="group-sticky" id="group-sticky" aria-hidden="true" hidden></div><div class="spacer" id="spacer"></div></div></section>' +
       '<section class="reader-pane" id="reader"></section></div><div id="overlay"></div><div id="toast" class="toast" role="status" aria-live="polite"></div><button id="banner" class="banner" role="alert" aria-live="assertive"></button>';
     $("#compose").onclick = () => this.openCompose();
     $("#theme-toggle").onclick = () => this.toggleTheme();
@@ -773,31 +774,42 @@ export class App {
     return this.prefs.density === "compact" ? 58 : 78;
   }
 
-  /** Virtualised: only rows in (and just around) the viewport exist in the DOM. */
+  layout: ListLayout | null = null;
+
+  /** Virtualised: only rows in (and just around) the viewport exist in the DOM. Rows are grouped into Today / Yesterday / Earlier sections. */
   renderRows(): void {
     const vp = $("#viewport");
     const spacer = $("#spacer");
     if (!vp || !spacer) return;
     const h = this.rowHeight();
-    spacer.style.height = this.rows.length * h + "px";
+    const now = new Date();
+    const layout = buildListLayout(this.rows, h, now);
+    this.layout = layout;
+    spacer.style.height = layout.totalHeight + "px";
+    const sticky = $("#group-sticky");
     if (!this.rows.length) {
       spacer.innerHTML = '<div class="empty">' + icon(this.query ? "search" : "inbox", "big") + "<p>" + (this.query ? "No messages match “" + esc(this.query) + "”." : this.folder === "inbox" ? "Inbox zero. Nice." : "Nothing here.") + "</p></div>";
+      if (sticky) sticky.hidden = true;
       return;
     }
-    const first = Math.max(0, Math.floor(vp.scrollTop / h) - 6);
-    const end = Math.min(this.rows.length, Math.ceil((vp.scrollTop + (vp.clientHeight || 900)) / h) + 6);
+    const viewH = vp.clientHeight || 900;
+    const { start, end } = visibleRange(layout, vp.scrollTop - 6 * h, vp.scrollTop + viewH + 6 * h);
     let html = "";
-    const now = new Date();
     const labels = new Map((this.data?.labels ?? []).map((l) => [l.id, l]));
-    for (let i = first; i < end; i++) {
-      const t = this.rows[i];
+    for (let k = start; k < end; k++) {
+      const item = layout.items[k];
+      if (item.kind === "header") {
+        html += '<div class="list-group" role="presentation" data-top="' + item.top + '"><span>' + esc(item.label) + "</span></div>";
+        continue;
+      }
+      const t = this.rows[item.index];
       const m = last(t);
       const who = m ? (m.direction === "outbound" ? "To: " + (m.to[0]?.name || m.to[0]?.email || "") : m.from.name || m.from.email) : "Draft";
       const face = m ? (m.direction === "outbound" ? m.to[0] ?? m.from : m.from) : { name: "", email: "?" };
       const n = t.messages.length;
       const chips = t.labels.map((id) => labels.get(id)).filter(Boolean).map((l) => '<i class="chip sw-' + l!.swatch + '">' + esc(l!.name) + "</i>").join("");
       html +=
-        '<div class="row' + (t.unread ? " unread" : "") + (t.id === this.selected ? " selected" : "") + '" data-id="' + esc(t.id) + '" role="option" aria-selected="' + (t.id === this.selected) + '" data-top="' + i * h + '">' +
+        '<div class="row' + (t.unread ? " unread" : "") + (t.id === this.selected ? " selected" : "") + '" data-id="' + esc(t.id) + '" role="option" aria-selected="' + (t.id === this.selected) + '" data-top="' + item.top + '">' +
         '<span class="avatar h' + Math.floor(hue(face.email) / 30) + '">' + esc(initials(face)) + "</span>" +
         '<span class="row-main"><span class="row-top"><span class="who">' + esc(who) + (n > 1 ? "<small>" + n + "</small>" : "") + "</span>" +
         (m?.attachments.length ? icon("paperclip", "clip") : "") + "<time>" + esc(m ? formatTime(m.date, now) : "") + "</time></span>" +
@@ -807,6 +819,22 @@ export class App {
     }
     spacer.innerHTML = html;
     for (const el of Array.from(spacer.children) as HTMLElement[]) el.style.transform = "translateY(" + el.dataset.top + "px)";
+    this.renderStickyHeader();
+  }
+
+  /** Keep the floating section label in sync with the scroll position. */
+  renderStickyHeader(): void {
+    const vp = $("#viewport");
+    const sticky = $("#group-sticky");
+    if (!vp || !sticky || !this.layout) return;
+    const state = stickySection(this.layout, vp.scrollTop, GROUP_HEADER_HEIGHT);
+    if (!state) {
+      sticky.hidden = true;
+      return;
+    }
+    sticky.hidden = false;
+    if (sticky.textContent !== state.label) sticky.textContent = state.label;
+    sticky.style.transform = "translateY(" + state.shift + "px)";
   }
 
   scrollIntoView(): void {
@@ -814,8 +842,11 @@ export class App {
     const i = this.rows.findIndex((t) => t.id === this.selected);
     if (!vp || i < 0) return;
     const h = this.rowHeight();
-    const top = i * h;
-    if (top < vp.scrollTop) vp.scrollTop = top;
+    const layout = this.layout && this.layout.rowTops.length === this.rows.length ? this.layout : buildListLayout(this.rows, h);
+    const top = layout.rowTops[i] ?? i * h;
+    // Leave room for the sticky section header so the selected row is never hidden beneath it.
+    const inset = layout.grouped ? GROUP_HEADER_HEIGHT : 0;
+    if (top - inset < vp.scrollTop) vp.scrollTop = Math.max(0, top - inset);
     else if (top + h > vp.scrollTop + vp.clientHeight) vp.scrollTop = top + h - vp.clientHeight;
   }
 
@@ -832,9 +863,10 @@ export class App {
     const labels = new Map((this.data?.labels ?? []).map((l) => [l.id, l]));
     el.innerHTML =
       '<div class="reader-bar" data-tauri-drag-region>' +
-      tb("archive", "archive", "Archive", "E") + tb("trash", "trash", "Delete", "#") + tb("spam", "alert", "Spam", "!") +
-      '<span class="bar-sep"></span>' + tb("unread", "unread", "Mark unread", "U") + tb("snooze", "clock", "Snooze", "B") + tb("label", "tag", "Label", "L") + tb("star", "star", "Star", "S", t.starred) +
-      '<span class="grow" data-tauri-drag-region></span>' + tb("reply", "reply", "Reply", "R") + tb("forward", "forward", "Forward", "F") + "</div>" +
+      '<span class="tool-capsule">' + tb("archive", "archive", "Archive", "E") + tb("trash", "trash", "Delete", "#") + tb("spam", "alert", "Spam", "!") +
+      '<span class="bar-sep"></span>' + tb("unread", "unread", "Mark unread", "U") + tb("snooze", "clock", "Snooze", "B") + tb("label", "tag", "Label", "L") + tb("star", "star", "Star", "S", t.starred) + "</span>" +
+      '<span class="grow" data-tauri-drag-region></span>' +
+      '<span class="tool-capsule">' + tb("reply", "reply", "Reply", "R") + tb("forward", "forward", "Forward", "F") + "</span></div>" +
       '<article class="reader-scroll"><h1 class="reader-subject">' + esc(t.subject || "(no subject)") +
       t.labels.map((id) => labels.get(id)).filter(Boolean).map((l) => '<i class="chip sw-' + l!.swatch + '">' + esc(l!.name) + "</i>").join("") + "</h1>" +
       t.messages.map((m) => {
@@ -899,7 +931,7 @@ export class App {
       }
     };
     if (this.overlay === "palette") {
-      el.innerHTML = '<div class="palette" role="dialog" aria-label="Command palette"><div class="p-head">' + icon("search") + '<input id="p-input" placeholder="Type a command…" spellcheck="false" autocomplete="off" /><kbd>esc</kbd></div><ul id="p-list" role="listbox"></ul></div>';
+      el.innerHTML = '<div class="palette" role="dialog" aria-label="Command palette"><div class="p-head">' + icon("search") + '<input id="p-input" placeholder="Search or jump to…" spellcheck="false" autocomplete="off" /><kbd>esc</kbd></div><ul id="p-list" role="listbox"></ul></div>';
       $<HTMLInputElement>("#p-input").oninput = () => { this.paletteIndex = 0; this.renderPaletteList(); };
       $("#p-list").onclick = (e) => {
         const li = (e.target as HTMLElement).closest<HTMLElement>("[data-i]");
@@ -925,10 +957,13 @@ export class App {
       $("#c-close").onclick = () => this.saveDraft();
     } else if (this.overlay === "settings") {
       const seg = (v: Theme, label: string, ic: string) => '<button class="seg' + (this.prefs.theme === v ? " on" : "") + '" data-theme="' + v + '">' + icon(ic) + label + "</button>";
+      const glass = (v: Glass, label: string) => '<button class="seg' + (this.prefs.glass === v ? " on" : "") + '" data-glass="' + v + '">' + label + "</button>";
       const dens = (v: Prefs["density"], label: string) => '<button class="seg' + (this.prefs.density === v ? " on" : "") + '" data-density="' + v + '">' + label + "</button>";
       el.innerHTML =
         '<div class="sheet settings" role="dialog" aria-label="Settings"><header><b>Settings</b><button class="ghost icon-btn" id="s-close" aria-label="Close">' + icon("x") + "</button></header>" +
         '<h4>Appearance</h4><div class="segs" id="s-theme">' + seg("dark", "Dark", "moon") + seg("light", "Light", "sun") + seg("system", "System", "gear") + "</div>" +
+        '<h4>Glass</h4><div class="segs" id="s-glass">' + glass("full", "Full") + glass("tinted", "Tinted") + glass("off", "Off") + "</div>" +
+        '<p class="hint glass-hint">Full keeps the sidebar, toolbars and sheets glassy. Tinted makes them more opaque, and Off makes them solid. macOS Reduce Transparency also turns glass off.</p>' +
         '<h4>Density</h4><div class="segs" id="s-density">' + dens("comfortable", "Comfortable") + dens("compact", "Compact") + "</div>" +
         '<h4>Privacy</h4><div class="privacy-box"><button class="toggle-row" id="s-images" role="switch" aria-checked="' + this.prefs.showRemoteImages + '"><span><b>Load remote images</b><small>Show external images in HTML emails by default</small></span><i class="switch' + (this.prefs.showRemoteImages ? " on" : "") + '"></i></button></div>' +
         this.renderNotifySettings() +
@@ -937,6 +972,14 @@ export class App {
         '<p class="hint">Credentials live in the macOS Keychain. Preferences stay on this Mac.</p></div>';
       $("#s-close").onclick = () => this.closeOverlay();
       $("#s-theme").onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-theme]"); if (b) this.setTheme(b.dataset.theme as Theme); };
+      $("#s-glass").onclick = (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>("[data-glass]");
+        if (!b) return;
+        this.prefs.glass = b.dataset.glass as Glass;
+        savePrefs(this.prefs);
+        applyGlass(this.prefs.glass);
+        this.renderOverlay();
+      };
       $("#s-density").onclick = (e) => {
         const b = (e.target as HTMLElement).closest<HTMLElement>("[data-density]");
         if (!b) return;
